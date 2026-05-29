@@ -31,16 +31,31 @@ app.use(helmet());
 
 app.use(
   cors({
-    origin: [
-      process.env.FRONTEND_URL || 'http://localhost:5173',
-      'http://localhost:3000',
-      'http://localhost:5174',
-    ],
+    origin: (origin, callback) => {
+      const allowed = [
+        'https://meal-matrix-six.vercel.app',
+        process.env.FRONTEND_URL,
+        'http://localhost:5173',
+        'http://localhost:3000',
+        'http://localhost:5174',
+      ].filter(Boolean);
+
+      // Allow requests with no origin (mobile apps, curl, etc.)
+      if (!origin) return callback(null, true);
+
+      // Allow any vercel.app subdomain (covers preview deployments too)
+      if (origin.endsWith('.vercel.app') || allowed.includes(origin)) {
+        return callback(null, true);
+      }
+
+      callback(new Error(`CORS: ${origin} not allowed`));
+    },
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
     credentials: true,
   })
 );
+
 
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use(express.json({ limit: '10mb' }));
