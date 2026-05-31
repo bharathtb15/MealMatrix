@@ -6,6 +6,12 @@ import toast from 'react-hot-toast';
 import { useCart } from '../context/CartContext';
 import api from '../api/axios';
 
+// Persist coupon to sessionStorage so it survives Vercel navigation
+const saveCoupon = (couponObj) => {
+  if (couponObj) sessionStorage.setItem('mm_coupon', JSON.stringify(couponObj));
+  else sessionStorage.removeItem('mm_coupon');
+};
+
 export default function Cart() {
   // CartContext is the single source of truth for cart items
   const { cartItems, updateQuantity, removeFromCart } = useCart();
@@ -19,7 +25,9 @@ export default function Cart() {
     setCouponLoading(true);
     try {
       const res = await api.post('/coupons/validate', { code: couponCode, order_amount: subtotal });
-      setCoupon(res.data.data);
+      const couponData = res.data.data;
+      setCoupon(couponData);
+      saveCoupon(couponData);  // persist for Vercel navigation
       toast.success('Coupon applied! 🎉');
     } catch (err) {
       // 401 means not logged in — show friendly message, do NOT clear cart
@@ -29,15 +37,19 @@ export default function Cart() {
         toast.error(err.response?.data?.message || 'Invalid coupon');
       }
       setCoupon(null);
+      saveCoupon(null);
     } finally { setCouponLoading(false); }
   };
 
+  const removeCoupon = () => {
+    setCoupon(null);
+    setCouponCode('');
+    saveCoupon(null);
+  };
+
   const subtotal = cartItems.reduce((sum, i) => sum + parseFloat(i.price) * i.quantity, 0);
-  const discount = coupon
-    ? (coupon.discount_type === 'percent'
-        ? Math.min(subtotal * coupon.discount_value / 100, coupon.max_discount || Infinity)
-        : coupon.discount_value)
-    : 0;
+  // Use server-calculated discount_amount directly — avoids max_discount=null JS bug
+  const discount = coupon ? parseFloat(coupon.discount_amount || 0) : 0;
   const total = Math.max(0, subtotal - discount);
 
   return (
@@ -109,7 +121,12 @@ export default function Cart() {
                     {couponLoading ? '...' : 'Apply'}
                   </button>
                 </div>
-                {coupon && <p className="text-green-400 text-xs mt-2">✓ {coupon.code} applied — ₹{discount.toFixed(2)} off</p>}
+                {coupon && (
+                  <div className="flex items-center justify-between mt-2">
+                    <p className="text-green-400 text-xs">✓ {coupon.code} applied — ₹{discount.toFixed(2)} off</p>
+                    <button onClick={removeCoupon} className="text-red-400 text-xs hover:text-red-300 transition-colors">✕ Remove</button>
+                  </div>
+                )}
               </div>
 
               {/* Summary */}

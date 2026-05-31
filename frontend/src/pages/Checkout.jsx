@@ -22,7 +22,13 @@ export default function Checkout() {
   const { cartItems, clearCart } = useCart();
 
   // Coupon / total passed from Cart page via navigation state
-  const { coupon, total: passedTotal } = location.state || {};
+  // Falls back to sessionStorage in case Vercel drops the navigation state
+  const _stateCoupon = location.state?.coupon;
+  const _storedCoupon = (() => {
+    try { return JSON.parse(sessionStorage.getItem('mm_coupon') || 'null'); } catch { return null; }
+  })();
+  const coupon = _stateCoupon || _storedCoupon;
+  const passedTotal = location.state?.total ?? null;
 
   const [address,          setAddress]          = useState('');
   const [method,           setMethod]           = useState('wallet');
@@ -111,6 +117,7 @@ export default function Checkout() {
       });
 
       clearCart();
+      sessionStorage.removeItem('mm_coupon');  // clean up persisted coupon
       setSuccess(true);
       setTimeout(() => navigate('/orders'), 3000);
     } catch (err) {
